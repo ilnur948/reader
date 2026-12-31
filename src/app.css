@@ -6,6 +6,13 @@
   --panel: #1b1b1b;
   --border: #2a2a2a;
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+
+  /* читалка */
+  --read-font-size: 18px;
+  --read-line-height: 1.5;
+  --read-pad-x: 22px;
+  --read-pad-top: 20px;
+  --read-indent: 1.2em;
 }
 :root[data-theme='light'] { --bg:#fafafa; --fg:#1a1a1a; --muted:#666; --panel:#fff; --border:#e5e5e5; }
 :root[data-theme='sepia'] { --bg:#f4ecd8; --fg:#3b2f1c; --muted:#8a7a5c; --panel:#fbf3df; --border:#e3d7bd; }
@@ -72,3 +79,13 @@ button { font: inherit; color: inherit; }
 }
 .banner__text { flex: 1; font-size: 14px; }
 .banner button { white-space: nowrap; }
+
+.reader__content {
+  font-size: var(--read-font-size);
+  line-height: var(--read-line-height);
+  padding: var(--read-pad-top) var(--read-pad-x) 60px;
+  text-indent: 0;
+}
+.reader__content p {
+  text-indent: var(--read-indent);
+}
