@@ -1,4 +1,3 @@
-import { h } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { BookDoc, TocItem, WordRef } from '../book/model';
 import { ScrolledView } from './ScrolledView';
