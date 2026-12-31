@@ -1,4 +1,3 @@
-import { h } from 'preact';
 
 export function EpubView(_props: { blob: Blob; onProgress: (p: number) => void }) {
   return (
