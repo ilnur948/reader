@@ -1,4 +1,4 @@
-export type Tab = 'library' | 'settings' | 'about';
+export type Tab = 'library' | 'settings';
 
 export function BottomBar(props: {
   active: Tab;
@@ -6,8 +6,7 @@ export function BottomBar(props: {
 }) {
   const items: { id: Tab; label: string; icon: string }[] = [
     { id: 'library', label: 'Библиотека', icon: '📚' },
-    { id: 'settings', label: 'Настройки', icon: '⚙️' },
-    { id: 'about', label: 'О программе', icon: 'ℹ️' }
+    { id: 'settings', label: 'Настройки', icon: '⚙️' }
   ];
   return (
     <nav class="bottombar" aria-label="Основное меню">
