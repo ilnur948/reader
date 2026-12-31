@@ -32,7 +32,6 @@ export function Reader(props: {
 
   const isEpub = props.doc.format === 'epub';
 
-  // загрузка позиции
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -50,7 +49,6 @@ export function Reader(props: {
     return () => { cancelled = true; };
   }, [props.bookId]);
 
-  // сохранение (debounce)
   useEffect(() => {
     if (!ready) return;
     const t = setTimeout(() => {
@@ -67,7 +65,6 @@ export function Reader(props: {
     return () => clearTimeout(t);
   }, [percent, ready, props.bookId]);
 
-  // сохранить сразу при выходе
   function saveNow() {
     savePosition({
       bookId: props.bookId,
@@ -85,69 +82,44 @@ export function Reader(props: {
     props.onExit();
   }
 
-  // автопрокрутка
   const autoscrollSpeed = Number(localStorage.getItem('autoscrollSpeed') || '60');
   const autoscroll = useAutoscroll(
     () => (contentRef.current?.querySelector('.reader__content') as HTMLElement | null) || null,
     autoscrollSpeed
   );
 
-  // TTS и RSVP
   const tts = useTts(props.doc, () => contentRef.current);
   const rsvp = useRsvp(props.doc, () => props.doc.textIndex);
 
-  // слово в центре видимой области
-function detectCurrentWord(): WordRef | null {
-  const root = contentRef.current;
-  if (!root) return null;
-  const rect = root.getBoundingClientRect();
-  const cx = rect.left + rect.width / 2;
-  const cy = rect.top + rect.height / 2;
-
-  let node: Node | null = null;
-  let offset = 0;
-
-  const el = document.elementFromPoint(cx, cy) as HTMLElement | null;
-  if (el && root.contains(el)) {
-    const docAny = document as any;
-    const range: Range | null = docAny.caretRangeFromPoint?.(cx, cy) ?? null;
-    if (range) {
-      node = range.startContainer;
-      offset = range.startOffset;
-    }
-  }
-
+  // Слово в центре видимой области — без elementFromPoint, через видимую секцию + offset
+  function detectCurrentWord(): WordRef | null {
+    const root = contentRef.current;
+    if (!root) return null;
     const idx = props.doc.textIndex;
     if (!idx.length) return null;
 
-    if (node && node.nodeType === Node.TEXT_NODE) {
-      // определяем секцию
-      let sectionEl: Element | null = (node.parentElement?.closest('section')) || null;
-      let sectionIndex = 0;
-      if (sectionEl) {
-        const all = root.querySelectorAll('section');
-        sectionIndex = Math.max(0, Array.from(all).indexOf(sectionEl));
-      }
-      const candidates = idx.filter((w) => w.section === sectionIndex);
-      let last: WordRef | null = null;
-      for (const w of candidates) {
-        if (w.offset <= offset && w.offset + w.text.length >= offset) return w;
-        if (w.offset <= offset) last = w;
-      }
-      if (last) return last;
-      if (candidates[0]) return candidates[0];
-    }
+    const sections = root.querySelectorAll('section');
+    if (!sections.length) return idx[0] || null;
 
-    // fallback — первое слово текущей видимой секции
-    const all = root.querySelectorAll('section');
-    let visible = 0;
-    const rootRect = root.getBoundingClientRect();
-    all.forEach((el, i) => {
+    const scroller = root.querySelector('.reader__content') as HTMLElement | null;
+    const rootRect = (scroller || root).getBoundingClientRect();
+    const midY = rootRect.top + rootRect.height / 2;
+
+    let visibleSection = 0;
+    sections.forEach((el, i) => {
       const r = el.getBoundingClientRect();
-      if (r.top <= rootRect.top + rootRect.height / 2) visible = i;
+      if (r.top <= midY) visibleSection = i;
     });
-    const inSection = idx.filter((w) => w.section === visible);
-    return inSection[0] || idx[0] || null;
+
+    const inSection = idx.filter((w) => w.section === visibleSection);
+    if (!inSection.length) return idx[0] || null;
+
+    // Если скроллер есть — ищем слово по вертикали внутри секции
+    const secEl = sections[visibleSection] as HTMLElement;
+    const secRect = secEl.getBoundingClientRect();
+    const frac = secRect.height > 0 ? Math.min(1, Math.max(0, (midY - secRect.top) / secRect.height)) : 0;
+    const guess = Math.floor(frac * inSection.length);
+    return inSection[Math.min(inSection.length - 1, Math.max(0, guess))] || inSection[0];
   }
 
   function onTtsToggle() {
@@ -168,7 +140,6 @@ function detectCurrentWord(): WordRef | null {
     const ref = rsvp.stopAndReturn();
     if (!ref) return;
     currentWordRef.current = ref;
-    // скроллим к слову
     const root = contentRef.current;
     if (!root) return;
     const node = resolveNode(root, ref.nodePath);
