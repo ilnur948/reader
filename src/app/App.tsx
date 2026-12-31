@@ -15,9 +15,6 @@ export function App() {
   const [active, setActive] = useState<{ book: StoredBook; doc: BookDoc } | null>(null);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const [mode, setMode] = useState<'paginated' | 'scrolled'>(
-    (localStorage.getItem('mode') as any) || 'scrolled'
-  );
 
   useEffect(() => subscribeUpdate(() => setBanner(true)), []);
   useEffect(() => { listBooks().then(setBooks); }, []);
@@ -49,7 +46,6 @@ export function App() {
       <Reader
         bookId={active.book.id}
         doc={active.doc}
-        mode={mode}
         onExit={() => setActive(null)}
       />
     );
@@ -66,7 +62,7 @@ export function App() {
         <div class="content" style={{ alignItems: 'stretch', justifyContent: 'flex-start', textAlign: 'left' }}>
           <div style={{ width: '100%', maxWidth: 560 }}>
             <label class="btn" style={{ display: 'inline-block', cursor: 'pointer' }}>
-              Добавить книги (FB2 / EPUB / TXT)
+              Добавить книги (FB2 / TXT)
               <input
                 type="file" multiple
                 style={{ display: 'none' }}
@@ -92,33 +88,10 @@ export function App() {
                 </div>
               ))}
             </div>
-
-            <div style={{ marginTop: 24 }}>
-              <div class="sheet__title">Режим чтения</div>
-              <div class="sheet__row">
-                <span>Навигация</span>
-                <select
-                  value={mode}
-                  onChange={(e) => {
-                    const v = (e.target as HTMLSelectElement).value as 'paginated' | 'scrolled';
-                    setMode(v); localStorage.setItem('mode', v);
-                  }}
-                  style={{ background: 'var(--panel)', color: 'var(--fg)', border: '1px solid var(--border)', borderRadius: 8, padding: '6px 8px' }}
-                >
-                  <option value="scrolled">Прокрутка</option>
-                  <option value="paginated">Листание</option>
-                </select>
-              </div>
-            </div>
           </div>
         </div>
       )}
       {tab === 'settings' && <Settings />}
-      {tab === 'about' && (
-        <div class="content">
-          <p>Оффлайн-читалка FB2/EPUB/TXT. Этап 2: парсеры TXT/FB2, библиотека, ридер (листание/прокрутка), оглавление, позиция чтения.</p>
-        </div>
-      )}
 
       {banner && (
         <div class="banner" role="status">
