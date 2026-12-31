@@ -1,5 +1,13 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 
+interface PageSlice { html: string; startWord: number; }
+
+/**
+ * Режем HTML на страницы по фактической высоте.
+ * Страница = один <div class="page">, внутри — блоки (p/h2/blockquote/...).
+ * Если абзац не влезает целиком — режем по словам, чтобы не было переноса
+ * половины абзаца на следующую страницу в виде «двух листов».
+ */
 export function PaginatedView(props: {
   html: string;
   initialLeft?: number;
@@ -7,51 +15,152 @@ export function PaginatedView(props: {
   onReady?: () => void;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
-  const pagerRef = useRef<HTMLDivElement>(null);
   const [page, setPage] = useState(0);
-  const [pages, setPages] = useState(1);
+  const [pages, setPages] = useState<string[]>([]);
   const [width, setWidth] = useState(0);
+  const [height, setHeight] = useState(0);
+  const measureRef = useRef<HTMLDivElement>(null);
 
-  // замер ширины контейнера
-  useEffect(() => {
+  // размеры области
+  useLayoutEffect(() => {
     const host = hostRef.current;
     if (!host) return;
-    const measure = () => setWidth(host.clientWidth);
+    const measure = () => {
+      setWidth(host.clientWidth);
+      setHeight(host.clientHeight);
+    };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(host);
     return () => ro.disconnect();
   }, []);
 
-  // пересчёт страниц после html/ширины
+  // разбиение на страницы
   useEffect(() => {
-    const pager = pagerRef.current;
-    if (!pager || !width) return;
-    const total = Math.max(1, Math.ceil(pager.scrollWidth / width));
-    setPages(total);
-    setPage((p) => Math.min(p, total - 1));
-  }, [props.html, width]);
+    if (!width || !height) return;
+    const measure = measureRef.current;
+    if (!measure) return;
 
-  // восстановление позиции
+    // создаём скрытый измеритель той же ширины/шрифта
+    measure.style.width = `${width}px`;
+    measure.innerHTML = props.html;
+    const blocks = Array.from(measure.children) as HTMLElement[];
+
+    const pageHeight = height - 48; // верх/низ паддинг
+    const result: string[] = [];
+    let current = document.createElement('div');
+    let currentHeight = 0;
+
+    const pushPage = () => {
+      result.push(current.innerHTML);
+      current = document.createElement('div');
+      currentHeight = 0;
+    };
+
+    const cloneBlock = (el: HTMLElement) => el.cloneNode(true) as HTMLElement;
+    const measureBlock = (el: HTMLElement) => {
+      const tmp = document.createElement('div');
+      tmp.style.width = `${width}px`;
+      tmp.appendChild(el);
+      measure.appendChild(tmp);
+      const h = el.getBoundingClientRect().height;
+      measure.removeChild(tmp);
+      return h;
+    };
+
+    for (const block of blocks) {
+      const cloned = cloneBlock(block);
+      const h = measureBlock(cloned);
+      if (currentHeight + h <= pageHeight) {
+        current.appendChild(cloned);
+        currentHeight += h;
+        continue;
+      }
+      // не влезает целиком
+      if (current.children.length > 0) pushPage();
+      if (h <= pageHeight) {
+        current.appendChild(cloned);
+        currentHeight = h;
+        continue;
+      }
+      // даже одна страница не влезает — режем по словам
+      const text = cloned.textContent || '';
+      const words = text.split(/\s+/).filter(Boolean);
+      const tag = cloned.tagName.toLowerCase();
+      let chunk = '';
+      const flushChunk = () => {
+        if (!chunk) return;
+        const p = document.createElement(tag);
+        p.textContent = chunk.trim();
+        const tmp = document.createElement('div');
+        tmp.style.width = `${width}px`;
+        tmp.appendChild(p);
+        measure.appendChild(tmp);
+        const ph = p.getBoundingClientRect().height;
+        measure.removeChild(tmp);
+        if (ph > pageHeight) {
+          // если даже чанк не влезает — уменьшаем
+          const half = Math.ceil(words.length / 2);
+          const leftWords = words.slice(0, half);
+          const rightWords = words.slice(half);
+          const p1 = document.createElement(tag);
+          p1.textContent = leftWords.join(' ');
+          current.appendChild(p1);
+          pushPage();
+          const p2 = document.createElement(tag);
+          p2.textContent = rightWords.join(' ');
+          current.appendChild(p2);
+          currentHeight = pageHeight;
+        } else {
+          current.appendChild(p);
+          currentHeight += ph;
+        }
+      };
+      for (const w of words) {
+        const test = chunk ? chunk + ' ' + w : w;
+        const p = document.createElement(tag);
+        p.textContent = test;
+        const tmp = document.createElement('div');
+        tmp.style.width = `${width}px`;
+        tmp.appendChild(p);
+        measure.appendChild(tmp);
+        const ph = p.getBoundingClientRect().height;
+        measure.removeChild(tmp);
+        if (ph > pageHeight) {
+          flushChunk();
+          chunk = w;
+          currentHeight = 0;
+          if (current.children.length) pushPage();
+        } else {
+          chunk = test;
+        }
+      }
+      flushChunk();
+      pushPage();
+    }
+    if (current.children.length) pushPage();
+
+    setPages(result.length ? result : ['<p></p>']);
+    setPage((p) => Math.min(p, Math.max(0, result.length - 1)));
+    props.onReady?.();
+  }, [props.html, width, height]);
+
+  // восстановление страницы по scrollLeft
   useEffect(() => {
     if (!width || props.initialLeft == null) return;
     const p = Math.round((props.initialLeft || 0) / width);
-    setPage(Math.max(0, Math.min(pages - 1, p)));
-  }, [width, pages]);
+    setPage(Math.max(0, Math.min(pages.length - 1, p)));
+  }, [width, pages.length]);
 
-  // репорт прогресса
   useEffect(() => {
-    const pct = pages > 1 ? page / (pages - 1) : 0;
+    const pct = pages.length > 1 ? page / (pages.length - 1) : 0;
     props.onProgress(pct, page * width);
-  }, [page, pages, width]);
-
-  useEffect(() => { props.onReady?.(); }, [width, pages]);
+  }, [page, pages.length, width]);
 
   function turn(dir: 1 | -1) {
-    setPage((p) => Math.max(0, Math.min(pages - 1, p + dir)));
+    setPage((p) => Math.max(0, Math.min(pages.length - 1, p + dir)));
   }
 
-  // свайпы
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
@@ -66,9 +175,8 @@ export function PaginatedView(props: {
     host.addEventListener('touchstart', down, { passive: true });
     host.addEventListener('touchend', up, { passive: true });
     return () => { host.removeEventListener('touchstart', down); host.removeEventListener('touchend', up); };
-  }, [pages]);
+  }, [pages.length]);
 
-  // клавиатура
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'ArrowRight' || e.key === ' ') turn(1);
@@ -76,26 +184,61 @@ export function PaginatedView(props: {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [pages]);
+  }, [pages.length]);
 
   return (
     <div class="reader__body">
       <div class="tapzone left" onClick={() => turn(-1)} />
       <div class="tapzone center" />
       <div class="tapzone right" onClick={() => turn(1)} />
-      <div ref={hostRef} class="reader__content paginated" style={{ overflow: 'hidden' }}>
+
+      <div ref={hostRef} class="reader__content paginated" style={{ overflow: 'hidden', padding: 0 }}>
         <div
-          ref={pagerRef}
-          class="pager"
+          class="pages-track"
           style={{
-            transform: `translateX(-${page * width}px)`,
+            display: 'flex',
+            width: '100%',
+            height: '100%',
+            transform: `translateX(-${page * 100}%)`,
             transition: 'transform .25s ease',
-            width: width ? `${width}px` : undefined
+            willChange: 'transform'
           }}
-          dangerouslySetInnerHTML={{ __html: props.html }}
-        />
+        >
+          {pages.map((pg, i) => (
+            <div
+              key={i}
+              class="page"
+              style={{
+                flex: '0 0 100%',
+                width: '100%',
+                height: '100%',
+                overflow: 'hidden',
+                padding: '20px 22px 48px',
+                boxSizing: 'border-box'
+              }}
+              dangerouslySetInnerHTML={{ __html: pg }}
+            />
+          ))}
+        </div>
       </div>
-      <div class="reader__progress" style={{ width: `${Math.round((pages > 1 ? page / (pages - 1) : 0) * 100)}%` }} />
+
+      <div class="reader__progress" style={{ width: `${Math.round((pages.length > 1 ? page / (pages.length - 1) : 0) * 100)}%` }} />
+
+      {/* скрытый измеритель */}
+      <div
+        ref={measureRef}
+        aria-hidden="true"
+        style={{
+          position: 'absolute',
+          left: -99999,
+          top: 0,
+          visibility: 'hidden',
+          pointerEvents: 'none',
+          fontFamily: 'Georgia, "Times New Roman", serif',
+          fontSize: 18,
+          lineHeight: 1.5
+        }}
+      />
     </div>
   );
 }
