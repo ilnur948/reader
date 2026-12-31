@@ -1,4 +1,3 @@
-import { h } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { BottomBar, Tab } from '../ui/BottomBar';
 import { Settings } from './Settings';
