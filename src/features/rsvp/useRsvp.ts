@@ -11,13 +11,9 @@ export interface RsvpState {
   current: RsvpWord | null;
   startAt: (ref: WordRef | null) => void;
   toggle: () => void;
-  stopAndReturn: () => WordRef | null; // возвращает место, где остановились
+  stopAndReturn: () => WordRef | null;
 }
 
-/**
- * RSVP-режим. Стартует с текущего WordRef, по паузе возвращает WordRef,
- * на котором остановились, чтобы ридер открыл соответствующую страницу.
- */
 export function useRsvp(_doc: BookDoc, wordsRef: () => WordRef[] | null): RsvpState {
   const [active, setActive] = useState(false);
   const [running, setRunning] = useState(false);
@@ -60,19 +56,20 @@ export function useRsvp(_doc: BookDoc, wordsRef: () => WordRef[] | null): RsvpSt
     if (!rsvpWords.length) return;
     let startIdx = 0;
     if (ref) {
-      // ищем ближайшее слово по section + nodePath + offset
-      const found = rsvpWords.findIndex(
-        (w) =>
-          w.section === ref.section &&
-          w.offset >= ref.offset &&
-          w.nodePath.join('.') === ref.nodePath.join('.')
+      // ищем сначала по section+offset, потом по section+nodePath
+      let found = rsvpWords.findIndex(
+        (w) => w.section === ref.section && w.offset === ref.offset
       );
-      if (found >= 0) startIdx = found;
-      else {
-        // fallback: первое слово следующей секции или первое вообще
-        const bySection = rsvpWords.findIndex((w) => w.section >= ref.section);
-        startIdx = bySection >= 0 ? bySection : 0;
+      if (found < 0) {
+        found = rsvpWords.findIndex(
+          (w) => w.section === ref.section && w.offset >= ref.offset && w.nodePath.join('.') === ref.nodePath.join('.')
+        );
       }
+      if (found < 0) {
+        const bySection = rsvpWords.findIndex((w) => w.section >= ref.section);
+        found = bySection >= 0 ? bySection : 0;
+      }
+      startIdx = found;
     }
     setList(rsvpWords);
     setIndex(startIdx);
