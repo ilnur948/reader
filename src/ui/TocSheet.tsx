@@ -1,4 +1,3 @@
-import { h } from 'preact';
 import type { TocItem } from '../book/model';
 
 export function TocSheet(props: {
