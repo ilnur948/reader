@@ -108,15 +108,16 @@ export function Reader(props: {
     let node: Node | null = null;
     let offset = 0;
 
-    const el = document.elementFromPoint(cx, cy);
-    if (el && root.contains(el)) {
-      // ищем текстовый узел внутри el в точке
-      const range = document.caretRangeFromPoint?.(cx, cy);
-      if (range) {
-        node = range.startContainer;
-        offset = range.startOffset;
-      }
-    }
+const el = document.elementFromPoint(cx, cy) as HTMLElement | null;
+if (el && root.contains(el)) {
+  const docAny = document as any;
+  const range: Range | null =
+    docAny.caretRangeFromPoint?.(cx, cy) ?? null;
+  if (range) {
+    node = range.startContainer;
+    offset = range.startOffset;
+  }
+}
 
     const idx = props.doc.textIndex;
     if (!idx.length) return null;
