@@ -18,15 +18,22 @@
 .reader__content blockquote { margin: 0.8em 0; padding-left: 1em; border-left: 3px solid var(--border); color: var(--muted); }
 .reader__content img { max-width: 100%; height: auto; }
 
-/* пагинация: колонки */
+/* пагинация: transform-based */
 .reader__content.paginated {
-  column-width: 100vw; column-gap: 0; height: 100%; overflow: hidden;
-  transition: transform .25s ease;
+  overflow: hidden;
+  height: 100%;
+  padding: 0;
 }
 .reader__content.paginated .pager {
-  height: 100%; column-fill: auto;
+  height: 100%;
+  padding: 20px 22px 60px;
+  column-width: var(--page-width, 100vw);
+  column-gap: 0;
+  column-fill: auto;
+  will-change: transform;
+  box-sizing: border-box;
 }
-.reader__content.paginated section { break-before: column; }
+.reader__content.paginated .pager section { break-before: column; }
 
 /* зоны тапа */
 .tapzone { position: absolute; top: 0; bottom: 0; width: 30%; z-index: 5; }
