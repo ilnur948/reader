@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { BookDoc, TocItem, WordRef } from '../book/model';
 import { ScrolledView } from './ScrolledView';
-import { PaginatedView } from './PaginatedView';
-import { EpubView } from './EpubView';
 import { TocSheet } from '../ui/TocSheet';
 import { FloatingControls, type FloatAction } from '../ui/FloatingControls';
 import { useAutoscroll } from '../features/autoscroll/useAutoscroll';
@@ -16,7 +14,6 @@ import './reader.css';
 export function Reader(props: {
   bookId: string;
   doc: BookDoc;
-  mode: 'paginated' | 'scrolled';
   onExit: () => void;
 }) {
   const [tocOpen, setTocOpen] = useState(false);
@@ -26,12 +23,8 @@ export function Reader(props: {
   const contentRef = useRef<HTMLDivElement>(null);
 
   const scrollTopRef = useRef(0);
-  const scrollLeftRef = useRef(0);
   const currentWordRef = useRef<WordRef | null>(null);
 
-  const isEpub = props.doc.format === 'epub';
-
-  // загрузка позиции
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -41,15 +34,13 @@ export function Reader(props: {
       if (pos) {
         setPercent(pos.percent || 0);
         scrollTopRef.current = pos.scrollTop || 0;
-        scrollLeftRef.current = pos.scrollLeft || 0;
         if (pos.word) currentWordRef.current = pos.word;
       }
       setReady(true);
     })();
     return () => { cancelled = true; };
-  }, [props.bookId, props.mode]);
+  }, [props.bookId]);
 
-  // автосохранение
   useEffect(() => {
     if (!ready) return;
     const t = setTimeout(() => {
@@ -58,7 +49,6 @@ export function Reader(props: {
         sectionIndex: 0,
         percent,
         scrollTop: scrollTopRef.current,
-        scrollLeft: scrollLeftRef.current,
         word: currentWordRef.current || undefined,
         updatedAt: Date.now()
       });
@@ -72,7 +62,6 @@ export function Reader(props: {
       sectionIndex: 0,
       percent,
       scrollTop: scrollTopRef.current,
-      scrollLeft: scrollLeftRef.current,
       word: currentWordRef.current || undefined,
       updatedAt: Date.now()
     });
@@ -91,11 +80,6 @@ export function Reader(props: {
 
   const rsvp = useRsvp(props.doc, () => props.doc.textIndex);
 
-  /**
-   * Первое слово в начале видимой области (верх экрана/страницы).
-   * Для scrolled: верх скролл-контейнера + небольшой отступ.
-   * Для paginated: первое слово текущей страницы.
-   */
   function detectStartWord(): WordRef | null {
     const root = contentRef.current;
     if (!root) return null;
@@ -107,10 +91,8 @@ export function Reader(props: {
 
     const scroller = root.querySelector('.reader__content') as HTMLElement | null;
     const rootRect = (scroller || root).getBoundingClientRect();
-    const topY = rootRect.top + 8; // чуть ниже верхней кромки
+    const topY = rootRect.top + 8;
 
-    // в paginated: текущая страница = page * width; начало = page * width
-    // но проще: ищем секцию, которая пересекает topY
     let visibleSection = 0;
     sections.forEach((el, i) => {
       const r = el.getBoundingClientRect();
@@ -162,53 +144,22 @@ export function Reader(props: {
     saveNow();
   }
 
-  /**
-   * Найти DOM-координаты слова (для синхронного перехода из другого режима).
-   * Возвращает { top, pageIndex, width }.
-   */
-  function locateWord(ref: WordRef): { top: number; pageIndex: number; width: number } | null {
-    const root = contentRef.current;
-    if (!root) return null;
-    const node = resolveNode(root, ref.nodePath);
-    if (!node || node.nodeType !== Node.TEXT_NODE) return null;
-    const textNode = node as Text;
-    const start = Math.min(ref.offset, textNode.data.length);
-    const end = Math.min(ref.offset + ref.text.length, textNode.data.length);
-    const range = document.createRange();
-    try {
-      range.setStart(textNode, start);
-      range.setEnd(textNode, end);
-    } catch { return null; }
-    const rect = range.getBoundingClientRect();
-    const scroller = root.querySelector('.reader__content') as HTMLElement | null;
-    const scRect = (scroller || root).getBoundingClientRect();
-    const width = scRect.width;
-    // для paginated: сколько страниц до этого слова
-    const pageIndex = width > 0 ? Math.floor((rect.left - scRect.left + (scroller?.scrollLeft || 0)) / width) : 0;
-    const top = rect.top - scRect.top + (scroller?.scrollTop || 0);
-    return { top, pageIndex, width };
-  }
-
   const html = useMemo(() => props.doc.html || '', [props.doc]);
 
   const actions: FloatAction[] = [];
-  if (props.mode === 'scrolled' && !isEpub) {
-    actions.push({
-      id: 'autoscroll',
-      label: autoscroll.running ? 'Пауза автопрокрутки' : 'Автопрокрутка',
-      icon: autoscroll.running ? '⏸' : '⏵',
-      active: autoscroll.running,
-      onClick: autoscroll.toggle
-    });
-  }
-  if (!isEpub) {
-    actions.push({
-      id: 'rsvp',
-      label: 'Быстрое чтение',
-      icon: '⚡',
-      onClick: onRsvpStart
-    });
-  }
+  actions.push({
+    id: 'autoscroll',
+    label: autoscroll.running ? 'Пауза автопрокрутки' : 'Автопрокрутка',
+    icon: autoscroll.running ? '⏸' : '⏵',
+    active: autoscroll.running,
+    onClick: autoscroll.toggle
+  });
+  actions.push({
+    id: 'rsvp',
+    label: 'Быстрое чтение',
+    icon: '⚡',
+    onClick: onRsvpStart
+  });
 
   return (
     <div class="reader">
@@ -224,38 +175,19 @@ export function Reader(props: {
         </div>
       )}
 
-      {ready && isEpub && (
-        <EpubView blob={props.doc.source} onProgress={setPercent} />
-      )}
-
-      {ready && !isEpub && (
+      {ready && (
         <div ref={contentRef} style={{ display: 'contents' }}>
-          {props.mode === 'scrolled' && (
-            <ScrolledView
-              html={html}
-              initialTop={initialPos?.scrollTop}
-              initialWord={initialPos?.word || null}
-              onProgress={(p, top) => { setPercent(p); scrollTopRef.current = top; }}
-              onLocateWord={(ref) => locateWord(ref)}
-              onUserScroll={() => {
-                const w = detectStartWord();
-                if (w) currentWordRef.current = w;
-              }}
-            />
-          )}
-          {props.mode === 'paginated' && (
-            <PaginatedView
-              html={html}
-              initialLeft={initialPos?.scrollLeft}
-              initialWord={initialPos?.word || null}
-              onProgress={(p, left) => { setPercent(p); scrollLeftRef.current = left; }}
-              onLocateWord={(ref) => locateWord(ref)}
-              onUserTurn={() => {
-                const w = detectStartWord();
-                if (w) currentWordRef.current = w;
-              }}
-            />
-          )}
+          <ScrolledView
+            html={html}
+            initialTop={initialPos?.scrollTop}
+            initialWord={initialPos?.word || null}
+            onProgress={(p, top) => {
+              setPercent(p);
+              scrollTopRef.current = top;
+              const w = detectStartWord();
+              if (w) currentWordRef.current = w;
+            }}
+          />
         </div>
       )}
 
