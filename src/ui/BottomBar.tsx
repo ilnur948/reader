@@ -1,5 +1,3 @@
-import { h } from 'preact';
-
 export type Tab = 'library' | 'settings' | 'about';
 
 export function BottomBar(props: {
