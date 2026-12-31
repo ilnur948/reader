@@ -1,4 +1,3 @@
-import { h } from 'preact';
 import type { RsvpWord } from './words';
 import './rsvp.css';
 
