@@ -3,13 +3,12 @@ import type { WordRef } from './model';
 export function buildTextIndex(root: Element, sectionIndex: number): WordRef[] {
   const out: WordRef[] = [];
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  const path: number[] = [];
 
   function nodePath(node: Node, rootEl: Element): number[] {
     const p: number[] = [];
     let cur: Node | null = node;
     while (cur && cur !== rootEl) {
-      const parent = cur.parentNode;
+      const parent: Node | null = cur.parentNode;
       if (!parent) break;
       p.unshift(Array.prototype.indexOf.call(parent.childNodes, cur));
       cur = parent;
@@ -33,7 +32,6 @@ export function buildTextIndex(root: Element, sectionIndex: number): WordRef[] {
       });
     }
   }
-  void path;
   return out;
 }
 
