@@ -29,7 +29,6 @@ function RangeRow(props: {
 export function Settings() {
   const [theme, setTheme] = useState<Theme>(readTheme());
   const [upd, setUpd] = useState<'idle' | 'checking' | 'none' | 'ready' | 'error'>('idle');
-  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
 
   useEffect(() => { applyTheme(theme); localStorage.setItem('theme', theme); }, [theme]);
 
@@ -39,15 +38,6 @@ export function Settings() {
     mq.addEventListener('change', onChange);
     return () => mq.removeEventListener('change', onChange);
   }, [theme]);
-
-  useEffect(() => {
-    const synth = window.speechSynthesis;
-    if (!synth) return;
-    const load = () => setVoices(synth.getVoices());
-    load();
-    synth.addEventListener?.('voiceschanged', load);
-    return () => synth.removeEventListener?.('voiceschanged', load);
-  }, []);
 
   async function onCheck() {
     setUpd('checking');
@@ -89,22 +79,6 @@ export function Settings() {
 
         <div class="sheet__title" style={{ marginTop: 24 }}>Автопрокрутка (режим прокрутки)</div>
         <RangeRow label="Скорость" min={10} max={300} step={5} storageKey="autoscrollSpeed" unit=" px/с" defaultValue={60} />
-
-        <div class="sheet__title" style={{ marginTop: 24 }}>Озвучивание (TTS)</div>
-        <div class="sheet__row">
-          <span>Голос</span>
-          <select
-            value={localStorage.getItem('ttsVoice') || ''}
-            onChange={(e) => localStorage.setItem('ttsVoice', (e.target as HTMLSelectElement).value)}
-            style={{ background: 'var(--panel)', color: 'var(--fg)', border: '1px solid var(--border)', borderRadius: 8, padding: '6px 8px', maxWidth: 200 }}
-          >
-            <option value="">По умолчанию</option>
-            {voices.map((v) => (
-              <option key={v.name} value={v.name}>{v.name} ({v.lang})</option>
-            ))}
-          </select>
-        </div>
-        <RangeRow label="Скорость" min={0.5} max={2} step={0.1} storageKey="ttsRate" unit="×" defaultValue={1} />
 
         <div class="sheet__title" style={{ marginTop: 24 }}>Быстрое чтение (RSVP)</div>
         <div class="sheet__row">
