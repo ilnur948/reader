@@ -1,4 +1,3 @@
-import { h } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { checkForUpdates, applyUpdate, isUpdateReady } from '../sw/registerSW';
 
