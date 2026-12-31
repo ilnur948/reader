@@ -2,7 +2,7 @@ const DB_NAME = 'reader';
 const DB_VERSION = 1;
 
 export interface StoredBook {
-  id: string;          // hash имени+размера
+  id: string;
   name: string;
   title: string;
   author: string;
@@ -15,9 +15,9 @@ export interface StoredBook {
 export interface ReadingPos {
   bookId: string;
   sectionIndex: number;
+  percent: number;
   scrollTop?: number;
   scrollLeft?: number;
-  percent: number;
   word?: { section: number; nodePath: number[]; offset: number; text: string };
   updatedAt: number;
 }
