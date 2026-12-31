@@ -18,13 +18,26 @@
 .reader__content blockquote { margin: 0.8em 0; padding-left: 1em; border-left: 3px solid var(--border); color: var(--muted); }
 .reader__content img { max-width: 100%; height: auto; }
 
-/* пагинация: transform-based */
+/* пагинация: жёсткие страницы */
 .reader__content.paginated {
   overflow: hidden;
   height: 100%;
   padding: 0;
 }
-
+.pages-track {
+  box-sizing: border-box;
+}
+.page {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 18px;
+  line-height: 1.5;
+  color: var(--fg);
+}
+.page h2 { font-size: 20px; margin: 24px 0 12px; }
+.page h3 { font-size: 17px; margin: 18px 0 8px; }
+.page p { margin: 0 0 0.7em; }
+.page blockquote { margin: 0.8em 0; padding-left: 1em; border-left: 3px solid var(--border); color: var(--muted); }
+.page img { max-width: 100%; height: auto; }
 
 /* зоны тапа */
 .tapzone { position: absolute; top: 0; bottom: 0; width: 30%; z-index: 5; }
