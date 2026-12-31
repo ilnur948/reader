@@ -18,7 +18,7 @@ export interface RsvpState {
  * RSVP-режим. Стартует с текущего WordRef, по паузе возвращает WordRef,
  * на котором остановились, чтобы ридер открыл соответствующую страницу.
  */
-export function useRsvp(doc: BookDoc, wordsRef: () => WordRef[] | null): RsvpState {
+export function useRsvp(_doc: BookDoc, wordsRef: () => WordRef[] | null): RsvpState {
   const [active, setActive] = useState(false);
   const [running, setRunning] = useState(false);
   const [paused, setPaused] = useState(false);
