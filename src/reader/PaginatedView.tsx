@@ -1,7 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 
-interface PageSlice { html: string; startWord: number; }
-
 /**
  * Режем HTML на страницы по фактической высоте.
  * Страница = один <div class="page">, внутри — блоки (p/h2/blockquote/...).
