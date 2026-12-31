@@ -6,10 +6,19 @@ import { FloatingControls, type FloatAction } from '../ui/FloatingControls';
 import { useAutoscroll } from '../features/autoscroll/useAutoscroll';
 import { useRsvp } from '../features/rsvp/useRsvp';
 import { RsvpOverlay } from '../features/rsvp/RsvpOverlay';
-import { resolveNode } from '../book/textIndex';
 import { getPosition, savePosition } from '../storage/library';
 import type { ReadingPos } from '../storage/db';
 import './reader.css';
+
+function resolveNodeInSection(secEl: Element, path: number[]): Node | null {
+  let cur: Node = secEl;
+  for (const i of path) {
+    const child = cur.childNodes[i];
+    if (!child) return null;
+    cur = child;
+  }
+  return cur;
+}
 
 export function Reader(props: {
   bookId: string;
@@ -117,64 +126,41 @@ export function Reader(props: {
     rsvp.startAt(w);
   }
 
-function onRsvpStop() {
-  const ref = rsvp.stopAndReturn();
-  if (!ref) return;
-  currentWordRef.current = ref;
+  function onRsvpStop() {
+    const ref = rsvp.stopAndReturn();
+    if (!ref) return;
+    currentWordRef.current = ref;
 
-  const root = contentRef.current;
-  if (!root) return;
+    const root = contentRef.current;
+    if (!root) return;
+    const scroller = root.querySelector('.reader__content') as HTMLElement | null;
+    if (!scroller) return;
 
-  const scroller = root.querySelector('.reader__content') as HTMLElement | null;
-  if (!scroller) return;
+    const sections = scroller.querySelectorAll('section');
+    const secEl = sections[ref.section] as HTMLElement | undefined;
+    if (!secEl) { saveNow(); return; }
 
-  // находим нужную секцию
-  const sections = scroller.querySelectorAll('section');
-  const secEl = sections[ref.section] as HTMLElement | undefined;
-  if (!secEl) {
-    // fallback: скроллим к началу секции
-    secEl?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    saveNow();
-    return;
-  }
-
-  // ищем текстовый узел и смещение, соответствующее ref.offset
-  const walker = document.createTreeWalker(secEl, NodeFilter.SHOW_TEXT);
-  let consumed = 0;
-  let targetNode: Text | null = null;
-  let targetOffset = 0;
-  let n: Node | null;
-  while ((n = walker.nextNode())) {
-    const t = n as Text;
-    const len = t.data.length;
-    if (consumed + len >= ref.offset) {
-      targetNode = t;
-      targetOffset = Math.max(0, ref.offset - consumed);
-      break;
-    }
-    consumed += len;
-  }
-
-  if (targetNode) {
-    const range = document.createRange();
-    const start = Math.min(targetOffset, targetNode.data.length);
-    const end = Math.min(start + ref.text.length, targetNode.data.length);
-    try {
-      range.setStart(targetNode, start);
-      range.setEnd(targetNode, end);
-      const rect = range.getBoundingClientRect();
-      const scRect = scroller.getBoundingClientRect();
-      const delta = rect.top - scRect.top - 16;
-      scroller.scrollTo({ top: scroller.scrollTop + delta, behavior: 'smooth' });
-    } catch {
+    const node = resolveNodeInSection(secEl, ref.nodePath);
+    if (node && node.nodeType === Node.TEXT_NODE) {
+      const textNode = node as Text;
+      const range = document.createRange();
+      const start = Math.min(ref.offset, textNode.data.length);
+      const end = Math.min(start + ref.text.length, textNode.data.length);
+      try {
+        range.setStart(textNode, start);
+        range.setEnd(textNode, end);
+        const rect = range.getBoundingClientRect();
+        const scRect = scroller.getBoundingClientRect();
+        const delta = rect.top - scRect.top - 16;
+        scroller.scrollTo({ top: scroller.scrollTop + delta, behavior: 'smooth' });
+      } catch {
+        secEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    } else {
       secEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
-  } else {
-    secEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    saveNow();
   }
-
-  saveNow();
-}
 
   const html = useMemo(() => props.doc.html || '', [props.doc]);
 
@@ -212,7 +198,6 @@ function onRsvpStop() {
           <ScrolledView
             html={html}
             initialTop={initialPos?.scrollTop}
-            initialWord={initialPos?.word || null}
             onProgress={(p, top) => {
               setPercent(p);
               scrollTopRef.current = top;
