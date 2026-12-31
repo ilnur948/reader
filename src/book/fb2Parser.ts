@@ -56,7 +56,7 @@ function renderBinary(imageEl: Element, doc: Document): string {
   return `<img src="data:${ct};base64,${data}" alt="" />`;
 }
 
-export async function parseFb2(file: Blob): Promise<BookDoc> {
+export async function parseFb2(file: File): Promise<BookDoc> {
   const text = decodeXml(await file.arrayBuffer());
   const doc = new DOMParser().parseFromString(text, 'application/xml');
   const parseError = doc.querySelector('parsererror');
