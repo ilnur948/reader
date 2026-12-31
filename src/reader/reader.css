@@ -24,16 +24,7 @@
   height: 100%;
   padding: 0;
 }
-.reader__content.paginated .pager {
-  height: 100%;
-  padding: 20px 22px 60px;
-  column-width: var(--page-width, 100vw);
-  column-gap: 0;
-  column-fill: auto;
-  will-change: transform;
-  box-sizing: border-box;
-}
-.reader__content.paginated .pager section { break-before: column; }
+
 
 /* зоны тапа */
 .tapzone { position: absolute; top: 0; bottom: 0; width: 30%; z-index: 5; }
