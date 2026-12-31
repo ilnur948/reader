@@ -31,6 +31,7 @@ export function Reader(props: {
 
   const isEpub = props.doc.format === 'epub';
 
+  // загрузка позиции
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -46,8 +47,9 @@ export function Reader(props: {
       setReady(true);
     })();
     return () => { cancelled = true; };
-  }, [props.bookId]);
+  }, [props.bookId, props.mode]);
 
+  // автосохранение
   useEffect(() => {
     if (!ready) return;
     const t = setTimeout(() => {
@@ -60,7 +62,7 @@ export function Reader(props: {
         word: currentWordRef.current || undefined,
         updatedAt: Date.now()
       });
-    }, 400);
+    }, 500);
     return () => clearTimeout(t);
   }, [percent, ready, props.bookId]);
 
@@ -89,7 +91,12 @@ export function Reader(props: {
 
   const rsvp = useRsvp(props.doc, () => props.doc.textIndex);
 
-  function detectCurrentWord(): WordRef | null {
+  /**
+   * Первое слово в начале видимой области (верх экрана/страницы).
+   * Для scrolled: верх скролл-контейнера + небольшой отступ.
+   * Для paginated: первое слово текущей страницы.
+   */
+  function detectStartWord(): WordRef | null {
     const root = contentRef.current;
     if (!root) return null;
     const idx = props.doc.textIndex;
@@ -100,12 +107,14 @@ export function Reader(props: {
 
     const scroller = root.querySelector('.reader__content') as HTMLElement | null;
     const rootRect = (scroller || root).getBoundingClientRect();
-    const midY = rootRect.top + rootRect.height / 2;
+    const topY = rootRect.top + 8; // чуть ниже верхней кромки
 
+    // в paginated: текущая страница = page * width; начало = page * width
+    // но проще: ищем секцию, которая пересекает topY
     let visibleSection = 0;
     sections.forEach((el, i) => {
       const r = el.getBoundingClientRect();
-      if (r.top <= midY) visibleSection = i;
+      if (r.top <= topY) visibleSection = i;
     });
 
     const inSection = idx.filter((w) => w.section === visibleSection);
@@ -113,13 +122,15 @@ export function Reader(props: {
 
     const secEl = sections[visibleSection] as HTMLElement;
     const secRect = secEl.getBoundingClientRect();
-    const frac = secRect.height > 0 ? Math.min(1, Math.max(0, (midY - secRect.top) / secRect.height)) : 0;
+    const frac = secRect.height > 0
+      ? Math.min(1, Math.max(0, (topY - secRect.top) / secRect.height))
+      : 0;
     const guess = Math.floor(frac * inSection.length);
     return inSection[Math.min(inSection.length - 1, Math.max(0, guess))] || inSection[0];
   }
 
   function onRsvpStart() {
-    const w = detectCurrentWord();
+    const w = detectStartWord();
     currentWordRef.current = w;
     rsvp.startAt(w);
   }
@@ -143,12 +154,39 @@ export function Reader(props: {
         const scroller = root.querySelector('.reader__content') as HTMLElement | null;
         if (scroller && rect) {
           const scRect = scroller.getBoundingClientRect();
-          const delta = rect.top - scRect.top - scRect.height / 2 + rect.height / 2;
+          const delta = rect.top - scRect.top - 16;
           scroller.scrollTo({ top: scroller.scrollTop + delta, behavior: 'smooth' });
         }
       } catch { /* ignore */ }
     }
     saveNow();
+  }
+
+  /**
+   * Найти DOM-координаты слова (для синхронного перехода из другого режима).
+   * Возвращает { top, pageIndex, width }.
+   */
+  function locateWord(ref: WordRef): { top: number; pageIndex: number; width: number } | null {
+    const root = contentRef.current;
+    if (!root) return null;
+    const node = resolveNode(root, ref.nodePath);
+    if (!node || node.nodeType !== Node.TEXT_NODE) return null;
+    const textNode = node as Text;
+    const start = Math.min(ref.offset, textNode.data.length);
+    const end = Math.min(ref.offset + ref.text.length, textNode.data.length);
+    const range = document.createRange();
+    try {
+      range.setStart(textNode, start);
+      range.setEnd(textNode, end);
+    } catch { return null; }
+    const rect = range.getBoundingClientRect();
+    const scroller = root.querySelector('.reader__content') as HTMLElement | null;
+    const scRect = (scroller || root).getBoundingClientRect();
+    const width = scRect.width;
+    // для paginated: сколько страниц до этого слова
+    const pageIndex = width > 0 ? Math.floor((rect.left - scRect.left + (scroller?.scrollLeft || 0)) / width) : 0;
+    const top = rect.top - scRect.top + (scroller?.scrollTop || 0);
+    return { top, pageIndex, width };
   }
 
   const html = useMemo(() => props.doc.html || '', [props.doc]);
@@ -196,14 +234,26 @@ export function Reader(props: {
             <ScrolledView
               html={html}
               initialTop={initialPos?.scrollTop}
+              initialWord={initialPos?.word || null}
               onProgress={(p, top) => { setPercent(p); scrollTopRef.current = top; }}
+              onLocateWord={(ref) => locateWord(ref)}
+              onUserScroll={() => {
+                const w = detectStartWord();
+                if (w) currentWordRef.current = w;
+              }}
             />
           )}
           {props.mode === 'paginated' && (
             <PaginatedView
               html={html}
               initialLeft={initialPos?.scrollLeft}
+              initialWord={initialPos?.word || null}
               onProgress={(p, left) => { setPercent(p); scrollLeftRef.current = left; }}
+              onLocateWord={(ref) => locateWord(ref)}
+              onUserTurn={() => {
+                const w = detectStartWord();
+                if (w) currentWordRef.current = w;
+              }}
             />
           )}
         </div>
