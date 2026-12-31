@@ -2,40 +2,59 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 
 export function PaginatedView(props: {
   html: string;
-  onLocate: (sectionIndex: number) => void;
-  onProgress: (percent: number) => void;
+  initialLeft?: number;
+  onProgress: (percent: number, scrollLeft: number) => void;
+  onReady?: () => void;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
+  const hostRef = useRef<HTMLDivElement>(null);
+  const pagerRef = useRef<HTMLDivElement>(null);
   const [page, setPage] = useState(0);
+  const [pages, setPages] = useState(1);
+  const [width, setWidth] = useState(0);
 
+  // замер ширины контейнера
   useEffect(() => {
-    const el = ref.current!;
-    // сбрасываем трансформ при смене html
-    el.scrollLeft = 0;
-    setPage(0);
-  }, [props.html]);
+    const host = hostRef.current;
+    if (!host) return;
+    const measure = () => setWidth(host.clientWidth);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(host);
+    return () => ro.disconnect();
+  }, []);
+
+  // пересчёт страниц после html/ширины
+  useEffect(() => {
+    const pager = pagerRef.current;
+    if (!pager || !width) return;
+    const total = Math.max(1, Math.ceil(pager.scrollWidth / width));
+    setPages(total);
+    setPage((p) => Math.min(p, total - 1));
+  }, [props.html, width]);
+
+  // восстановление позиции
+  useEffect(() => {
+    if (!width || props.initialLeft == null) return;
+    const p = Math.round((props.initialLeft || 0) / width);
+    setPage(Math.max(0, Math.min(pages - 1, p)));
+  }, [width, pages]);
+
+  // репорт прогресса
+  useEffect(() => {
+    const pct = pages > 1 ? page / (pages - 1) : 0;
+    props.onProgress(pct, page * width);
+  }, [page, pages, width]);
+
+  useEffect(() => { props.onReady?.(); }, [width, pages]);
 
   function turn(dir: 1 | -1) {
-    const el = ref.current!;
-    const w = el.clientWidth;
-    const max = el.scrollWidth - w;
-    const next = Math.max(0, Math.min(max, el.scrollLeft + dir * w));
-    el.scrollTo({ left: next, behavior: 'smooth' });
+    setPage((p) => Math.max(0, Math.min(pages - 1, p + dir)));
   }
-
-  useEffect(() => {
-    const el = ref.current!;
-    const onScroll = () => {
-      const p = el.clientWidth ? el.scrollLeft / (el.scrollWidth - el.clientWidth || 1) : 0;
-      props.onProgress(Math.min(1, Math.max(0, p)));
-    };
-    el.addEventListener('scroll', onScroll, { passive: true });
-    return () => el.removeEventListener('scroll', onScroll);
-  }, [props]);
 
   // свайпы
   useEffect(() => {
-    const el = ref.current!;
+    const host = hostRef.current;
+    if (!host) return;
     let x0 = 0, y0 = 0, active = false;
     const down = (e: TouchEvent) => { const t = e.touches[0]; x0 = t.clientX; y0 = t.clientY; active = true; };
     const up = (e: TouchEvent) => {
@@ -44,10 +63,10 @@ export function PaginatedView(props: {
       const dx = t.clientX - x0, dy = t.clientY - y0;
       if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) turn(dx < 0 ? 1 : -1);
     };
-    el.addEventListener('touchstart', down, { passive: true });
-    el.addEventListener('touchend', up, { passive: true });
-    return () => { el.removeEventListener('touchstart', down); el.removeEventListener('touchend', up); };
-  }, []);
+    host.addEventListener('touchstart', down, { passive: true });
+    host.addEventListener('touchend', up, { passive: true });
+    return () => { host.removeEventListener('touchstart', down); host.removeEventListener('touchend', up); };
+  }, [pages]);
 
   // клавиатура
   useEffect(() => {
@@ -57,17 +76,26 @@ export function PaginatedView(props: {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [pages]);
 
   return (
     <div class="reader__body">
       <div class="tapzone left" onClick={() => turn(-1)} />
       <div class="tapzone center" />
       <div class="tapzone right" onClick={() => turn(1)} />
-      <div ref={ref} class="reader__content paginated" style={{ overflowX: 'auto', overflowY: 'hidden' }}>
-        <div class="pager" dangerouslySetInnerHTML={{ __html: props.html }} />
+      <div ref={hostRef} class="reader__content paginated" style={{ overflow: 'hidden' }}>
+        <div
+          ref={pagerRef}
+          class="pager"
+          style={{
+            transform: `translateX(-${page * width}px)`,
+            transition: 'transform .25s ease',
+            width: width ? `${width}px` : undefined
+          }}
+          dangerouslySetInnerHTML={{ __html: props.html }}
+        />
       </div>
-      <div class="reader__progress" style={{ width: `${Math.round(page * 100)}%` }} />
+      <div class="reader__progress" style={{ width: `${Math.round((pages > 1 ? page / (pages - 1) : 0) * 100)}%` }} />
     </div>
   );
 }
