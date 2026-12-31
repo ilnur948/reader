@@ -6,7 +6,6 @@ import { EpubView } from './EpubView';
 import { TocSheet } from '../ui/TocSheet';
 import { FloatingControls, type FloatAction } from '../ui/FloatingControls';
 import { useAutoscroll } from '../features/autoscroll/useAutoscroll';
-import { useTts } from '../features/tts/useTts';
 import { useRsvp } from '../features/rsvp/useRsvp';
 import { RsvpOverlay } from '../features/rsvp/RsvpOverlay';
 import { resolveNode } from '../book/textIndex';
@@ -88,10 +87,8 @@ export function Reader(props: {
     autoscrollSpeed
   );
 
-  const tts = useTts(props.doc, () => contentRef.current);
   const rsvp = useRsvp(props.doc, () => props.doc.textIndex);
 
-  // Слово в центре видимой области — без elementFromPoint, через видимую секцию + offset
   function detectCurrentWord(): WordRef | null {
     const root = contentRef.current;
     if (!root) return null;
@@ -114,20 +111,11 @@ export function Reader(props: {
     const inSection = idx.filter((w) => w.section === visibleSection);
     if (!inSection.length) return idx[0] || null;
 
-    // Если скроллер есть — ищем слово по вертикали внутри секции
     const secEl = sections[visibleSection] as HTMLElement;
     const secRect = secEl.getBoundingClientRect();
     const frac = secRect.height > 0 ? Math.min(1, Math.max(0, (midY - secRect.top) / secRect.height)) : 0;
     const guess = Math.floor(frac * inSection.length);
     return inSection[Math.min(inSection.length - 1, Math.max(0, guess))] || inSection[0];
-  }
-
-  function onTtsToggle() {
-    if (!tts.running) {
-      tts.startFrom(detectCurrentWord());
-    } else {
-      tts.toggle();
-    }
   }
 
   function onRsvpStart() {
@@ -173,15 +161,6 @@ export function Reader(props: {
       icon: autoscroll.running ? '⏸' : '⏵',
       active: autoscroll.running,
       onClick: autoscroll.toggle
-    });
-  }
-  if (tts.available) {
-    actions.push({
-      id: 'tts',
-      label: tts.running && !tts.paused ? 'Пауза озвучки' : 'Озвучить',
-      icon: tts.running && !tts.paused ? '⏸' : '🔊',
-      active: tts.running && !tts.paused,
-      onClick: onTtsToggle
     });
   }
   if (!isEpub) {
@@ -237,11 +216,6 @@ export function Reader(props: {
         fontSize: 12, color: 'var(--muted)'
       }}>
         {Math.round(percent * 100)}%
-        {tts.running && tts.currentSentence && (
-          <span style={{ marginLeft: 10, opacity: .7 }}>
-            🔊 {tts.currentSentence.slice(0, 40)}…
-          </span>
-        )}
       </div>
 
       {tocOpen && (
