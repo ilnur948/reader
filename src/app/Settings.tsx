@@ -1,21 +1,29 @@
 import { useEffect, useState } from 'preact/hooks';
 import { checkForUpdates, applyUpdate, isUpdateReady } from '../sw/registerSW';
+import { readTheme, applyTheme, type Theme } from './theme';
 
-type Theme = 'auto' | 'light' | 'dark' | 'sepia';
-
-function readTheme(): Theme {
-  const v = localStorage.getItem('theme');
-  return v === 'light' || v === 'dark' || v === 'sepia' || v === 'auto' ? v : 'auto';
-}
-
-function applyTheme(t: Theme) {
-  const root = document.documentElement;
-  if (t === 'auto') {
-    const dark = matchMedia('(prefers-color-scheme: dark)').matches;
-    root.dataset.theme = dark ? 'dark' : 'light';
-  } else {
-    root.dataset.theme = t;
-  }
+function RangeRow(props: {
+  label: string; min: number; max: number; step: number;
+  storageKey: string; unit?: string; defaultValue: number;
+}) {
+  const [val, setVal] = useState<number>(() => Number(localStorage.getItem(props.storageKey) || props.defaultValue));
+  return (
+    <div class="sheet__row">
+      <span>{props.label}</span>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <input
+          type="range" min={props.min} max={props.max} step={props.step} value={val}
+          onInput={(e) => {
+            const v = Number((e.target as HTMLInputElement).value);
+            setVal(v); localStorage.setItem(props.storageKey, String(v));
+          }}
+        />
+        <span style={{ minWidth: 64, textAlign: 'right', color: 'var(--muted)', fontSize: 13 }}>
+          {val}{props.unit || ''}
+        </span>
+      </div>
+    </div>
+  );
 }
 
 export function Settings() {
@@ -49,6 +57,18 @@ export function Settings() {
     else setUpd('error');
   }
 
+  async function resetCache() {
+    try {
+      const regs = await navigator.serviceWorker?.getRegistrations?.();
+      regs?.forEach((r) => r.unregister());
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+    } catch { /* ignore */ }
+    location.reload();
+  }
+
   return (
     <div class="content" style={{ alignItems: 'stretch', justifyContent: 'flex-start', textAlign: 'left' }}>
       <div style={{ width: '100%', maxWidth: 560 }}>
@@ -66,6 +86,39 @@ export function Settings() {
             <option value="sepia">Сепия</option>
           </select>
         </div>
+
+        <div class="sheet__title" style={{ marginTop: 24 }}>Автопрокрутка (режим прокрутки)</div>
+        <RangeRow label="Скорость" min={10} max={300} step={5} storageKey="autoscrollSpeed" unit=" px/с" defaultValue={60} />
+
+        <div class="sheet__title" style={{ marginTop: 24 }}>Озвучивание (TTS)</div>
+        <div class="sheet__row">
+          <span>Голос</span>
+          <select
+            value={localStorage.getItem('ttsVoice') || ''}
+            onChange={(e) => localStorage.setItem('ttsVoice', (e.target as HTMLSelectElement).value)}
+            style={{ background: 'var(--panel)', color: 'var(--fg)', border: '1px solid var(--border)', borderRadius: 8, padding: '6px 8px', maxWidth: 200 }}
+          >
+            <option value="">По умолчанию</option>
+            {voices.map((v) => (
+              <option key={v.name} value={v.name}>{v.name} ({v.lang})</option>
+            ))}
+          </select>
+        </div>
+        <RangeRow label="Скорость" min={0.5} max={2} step={0.1} storageKey="ttsRate" unit="×" defaultValue={1} />
+
+        <div class="sheet__title" style={{ marginTop: 24 }}>Быстрое чтение (RSVP)</div>
+        <div class="sheet__row">
+          <span>Режим</span>
+          <select
+            value={localStorage.getItem('rsvpMode') || 'word'}
+            onChange={(e) => localStorage.setItem('rsvpMode', (e.target as HTMLSelectElement).value)}
+            style={{ background: 'var(--panel)', color: 'var(--fg)', border: '1px solid var(--border)', borderRadius: 8, padding: '6px 8px' }}
+          >
+            <option value="word">Одно слово</option>
+            <option value="line">Фраза (2–4 слова)</option>
+          </select>
+        </div>
+        <RangeRow label="Скорость" min={100} max={1000} step={25} storageKey="rsvpWpm" unit=" сл/мин" defaultValue={300} />
 
         <div class="sheet__title" style={{ marginTop: 24 }}>Обновления</div>
         <div class="sheet__row">
@@ -86,58 +139,10 @@ export function Settings() {
           </p>
         )}
 
-        <div class="sheet__title" style={{ marginTop: 24 }}>Автопрокрутка (режим прокрутки)</div>
+        <div class="sheet__title" style={{ marginTop: 24 }}>Служебное</div>
         <div class="sheet__row">
-          <span>Скорость, px/сек</span>
-          <input
-            type="range" min={10} max={300} step={5}
-            value={Number(localStorage.getItem('autoscrollSpeed') || '60')}
-            onInput={(e) => localStorage.setItem('autoscrollSpeed', (e.target as HTMLInputElement).value)}
-          />
-        </div>
-
-        <div class="sheet__title" style={{ marginTop: 24 }}>Озвучивание (TTS)</div>
-        <div class="sheet__row">
-          <span>Голос</span>
-          <select
-            value={localStorage.getItem('ttsVoice') || ''}
-            onChange={(e) => localStorage.setItem('ttsVoice', (e.target as HTMLSelectElement).value)}
-            style={{ background: 'var(--panel)', color: 'var(--fg)', border: '1px solid var(--border)', borderRadius: 8, padding: '6px 8px', maxWidth: 200 }}
-          >
-            <option value="">По умолчанию</option>
-            {voices.map((v) => (
-              <option key={v.name} value={v.name}>{v.name} ({v.lang})</option>
-            ))}
-          </select>
-        </div>
-        <div class="sheet__row">
-          <span>Скорость</span>
-          <input
-            type="range" min={0.5} max={2} step={0.1}
-            value={Number(localStorage.getItem('ttsRate') || '1')}
-            onInput={(e) => localStorage.setItem('ttsRate', (e.target as HTMLInputElement).value)}
-          />
-        </div>
-
-        <div class="sheet__title" style={{ marginTop: 24 }}>Быстрое чтение (RSVP)</div>
-        <div class="sheet__row">
-          <span>Режим</span>
-          <select
-            value={localStorage.getItem('rsvpMode') || 'word'}
-            onChange={(e) => localStorage.setItem('rsvpMode', (e.target as HTMLSelectElement).value)}
-            style={{ background: 'var(--panel)', color: 'var(--fg)', border: '1px solid var(--border)', borderRadius: 8, padding: '6px 8px' }}
-          >
-            <option value="word">Одно слово</option>
-            <option value="line">Фраза (2–4 слова)</option>
-          </select>
-        </div>
-        <div class="sheet__row">
-          <span>Скорость, слов/мин</span>
-          <input
-            type="range" min={100} max={1000} step={25}
-            value={Number(localStorage.getItem('rsvpWpm') || '300')}
-            onInput={(e) => localStorage.setItem('rsvpWpm', (e.target as HTMLInputElement).value)}
-          />
+          <span>Сброс кэша и перезагрузка</span>
+          <button class="btn btn--ghost" onClick={resetCache}>Сбросить</button>
         </div>
       </div>
     </div>
