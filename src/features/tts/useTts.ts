@@ -24,7 +24,7 @@ function splitSentences(text: string): string[] {
   return out.length ? out : [text.trim()].filter(Boolean);
 }
 
-export function useTts(doc: BookDoc, contentRoot: () => HTMLElement | null): TtsState {
+export function useTts(_doc: BookDoc, contentRoot: () => HTMLElement | null): TtsState {
   const [available, setAvailable] = useState(false);
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [running, setRunning] = useState(false);
