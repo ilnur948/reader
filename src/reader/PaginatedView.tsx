@@ -1,15 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import type { WordRef } from '../book/model';
 
-/**
- * Режем HTML на страницы по фактической высоте.
- * Страница = один <div class="page">, внутри — блоки (p/h2/blockquote/...).
- * Если абзац не влезает целиком — режем по словам, чтобы не было переноса
- * половины абзаца на следующую страницу в виде «двух листов».
- */
 export function PaginatedView(props: {
   html: string;
   initialLeft?: number;
+  initialWord?: WordRef | null;
   onProgress: (percent: number, scrollLeft: number) => void;
+  onLocateWord?: (ref: WordRef) => { top: number; pageIndex: number; width: number } | null;
+  onUserTurn?: () => void;
   onReady?: () => void;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -19,7 +17,6 @@ export function PaginatedView(props: {
   const [height, setHeight] = useState(0);
   const measureRef = useRef<HTMLDivElement>(null);
 
-  // размеры области
   useLayoutEffect(() => {
     const host = hostRef.current;
     if (!host) return;
@@ -33,18 +30,16 @@ export function PaginatedView(props: {
     return () => ro.disconnect();
   }, []);
 
-  // разбиение на страницы
   useEffect(() => {
     if (!width || !height) return;
     const measure = measureRef.current;
     if (!measure) return;
 
-    // создаём скрытый измеритель той же ширины/шрифта
     measure.style.width = `${width}px`;
     measure.innerHTML = props.html;
     const blocks = Array.from(measure.children) as HTMLElement[];
 
-    const pageHeight = height - 48; // верх/низ паддинг
+    const pageHeight = height - 48;
     const result: string[] = [];
     let current = document.createElement('div');
     let currentHeight = 0;
@@ -74,67 +69,51 @@ export function PaginatedView(props: {
         currentHeight += h;
         continue;
       }
-      // не влезает целиком
       if (current.children.length > 0) pushPage();
       if (h <= pageHeight) {
         current.appendChild(cloned);
         currentHeight = h;
         continue;
       }
-      // даже одна страница не влезает — режем по словам
+      // абзац не влезает целиком — режем по словам
+      const tag = cloned.tagName.toLowerCase();
       const text = cloned.textContent || '';
       const words = text.split(/\s+/).filter(Boolean);
-      const tag = cloned.tagName.toLowerCase();
       let chunk = '';
-      const flushChunk = () => {
-        if (!chunk) return;
+      const testHeight = (s: string): number => {
         const p = document.createElement(tag);
-        p.textContent = chunk.trim();
+        p.textContent = s;
         const tmp = document.createElement('div');
         tmp.style.width = `${width}px`;
         tmp.appendChild(p);
         measure.appendChild(tmp);
         const ph = p.getBoundingClientRect().height;
         measure.removeChild(tmp);
-        if (ph > pageHeight) {
-          // если даже чанк не влезает — уменьшаем
-          const half = Math.ceil(words.length / 2);
-          const leftWords = words.slice(0, half);
-          const rightWords = words.slice(half);
-          const p1 = document.createElement(tag);
-          p1.textContent = leftWords.join(' ');
-          current.appendChild(p1);
+        return ph;
+      };
+      const flushChunk = () => {
+        if (!chunk) return;
+        const ph = testHeight(chunk);
+        if (currentHeight + ph > pageHeight) {
           pushPage();
-          const p2 = document.createElement(tag);
-          p2.textContent = rightWords.join(' ');
-          current.appendChild(p2);
-          currentHeight = pageHeight;
-        } else {
-          current.appendChild(p);
-          currentHeight += ph;
         }
+        const p = document.createElement(tag);
+        p.textContent = chunk;
+        current.appendChild(p);
+        currentHeight += ph;
+        chunk = '';
       };
       for (const w of words) {
         const test = chunk ? chunk + ' ' + w : w;
-        const p = document.createElement(tag);
-        p.textContent = test;
-        const tmp = document.createElement('div');
-        tmp.style.width = `${width}px`;
-        tmp.appendChild(p);
-        measure.appendChild(tmp);
-        const ph = p.getBoundingClientRect().height;
-        measure.removeChild(tmp);
-        if (ph > pageHeight) {
+        const ph = testHeight(test);
+        if (currentHeight + ph > pageHeight) {
           flushChunk();
-          chunk = w;
-          currentHeight = 0;
-          if (current.children.length) pushPage();
-        } else {
-          chunk = test;
+          pushPage();
         }
+        chunk = test;
       }
       flushChunk();
-      pushPage();
+      if (currentHeight >= pageHeight) pushPage();
     }
     if (current.children.length) pushPage();
 
@@ -143,12 +122,21 @@ export function PaginatedView(props: {
     props.onReady?.();
   }, [props.html, width, height]);
 
-  // восстановление страницы по scrollLeft
+  // восстановление позиции
   useEffect(() => {
-    if (!width || props.initialLeft == null) return;
-    const p = Math.round((props.initialLeft || 0) / width);
-    setPage(Math.max(0, Math.min(pages.length - 1, p)));
-  }, [width, pages.length]);
+    if (!width || !pages.length) return;
+    if (props.initialWord && props.onLocateWord) {
+      const loc = props.onLocateWord(props.initialWord);
+      if (loc) {
+        setPage(Math.max(0, Math.min(pages.length - 1, loc.pageIndex)));
+        return;
+      }
+    }
+    if (props.initialLeft != null) {
+      const p = Math.round(props.initialLeft / width);
+      setPage(Math.max(0, Math.min(pages.length - 1, p)));
+    }
+  }, [width, pages.length, props.initialWord, props.initialLeft]);
 
   useEffect(() => {
     const pct = pages.length > 1 ? page / (pages.length - 1) : 0;
@@ -157,6 +145,7 @@ export function PaginatedView(props: {
 
   function turn(dir: 1 | -1) {
     setPage((p) => Math.max(0, Math.min(pages.length - 1, p + dir)));
+    props.onUserTurn?.();
   }
 
   useEffect(() => {
@@ -222,7 +211,6 @@ export function PaginatedView(props: {
 
       <div class="reader__progress" style={{ width: `${Math.round((pages.length > 1 ? page / (pages.length - 1) : 0) * 100)}%` }} />
 
-      {/* скрытый измеритель */}
       <div
         ref={measureRef}
         aria-hidden="true"
