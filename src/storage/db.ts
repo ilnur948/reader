@@ -15,10 +15,10 @@ export interface StoredBook {
 export interface ReadingPos {
   bookId: string;
   sectionIndex: number;
-  nodePath?: number[];
-  offset?: number;
-  loc?: string;        // для EPUB
-  percent: number;     // 0..1
+  scrollTop?: number;
+  scrollLeft?: number;
+  percent: number;
+  word?: { section: number; nodePath: number[]; offset: number; text: string };
   updatedAt: number;
 }
 
