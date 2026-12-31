@@ -68,7 +68,7 @@ export function App() {
             <label class="btn" style={{ display: 'inline-block', cursor: 'pointer' }}>
               Добавить книги (FB2 / EPUB / TXT)
               <input
-                type="file" multiple accept=".fb2,.epub,.txt"
+                type="file" multiple
                 style={{ display: 'none' }}
                 onChange={(e) => onFiles((e.target as HTMLInputElement).files)}
               />
