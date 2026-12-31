@@ -18,7 +18,7 @@ function escapeHtml(s: string): string {
   return s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c] as string));
 }
 
-export async function parseTxt(file: Blob): Promise<BookDoc> {
+export async function parseTxt(file: File): Promise<BookDoc> {
   const buf = await file.arrayBuffer();
   const text = decode(buf).replace(/\r\n?/g, '\n');
   const lines = text.split('\n');
