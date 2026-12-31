@@ -97,27 +97,25 @@ export function Reader(props: {
   const rsvp = useRsvp(props.doc, () => props.doc.textIndex);
 
   // слово в центре видимой области
-  function detectCurrentWord(): WordRef | null {
-    const root = contentRef.current;
-    if (!root) return null;
-    const rect = root.getBoundingClientRect();
-    const cx = rect.left + rect.width / 2;
-    const cy = rect.top + rect.height / 2;
+function detectCurrentWord(): WordRef | null {
+  const root = contentRef.current;
+  if (!root) return null;
+  const rect = root.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
 
-    // пробуем elementFromPoint
-    let node: Node | null = null;
-    let offset = 0;
+  let node: Node | null = null;
+  let offset = 0;
 
-const el = document.elementFromPoint(cx, cy) as HTMLElement | null;
-if (el && root.contains(el)) {
-  const docAny = document as any;
-  const range: Range | null =
-    docAny.caretRangeFromPoint?.(cx, cy) ?? null;
-  if (range) {
-    node = range.startContainer;
-    offset = range.startOffset;
+  const el = document.elementFromPoint(cx, cy) as HTMLElement | null;
+  if (el && root.contains(el)) {
+    const docAny = document as any;
+    const range: Range | null = docAny.caretRangeFromPoint?.(cx, cy) ?? null;
+    if (range) {
+      node = range.startContainer;
+      offset = range.startOffset;
+    }
   }
-}
 
     const idx = props.doc.textIndex;
     if (!idx.length) return null;
