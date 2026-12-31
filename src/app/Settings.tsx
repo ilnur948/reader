@@ -5,8 +5,16 @@ import { readTheme, applyTheme, type Theme } from './theme';
 function RangeRow(props: {
   label: string; min: number; max: number; step: number;
   storageKey: string; unit?: string; defaultValue: number;
+  cssVar?: string;
 }) {
   const [val, setVal] = useState<number>(() => Number(localStorage.getItem(props.storageKey) || props.defaultValue));
+
+  useEffect(() => {
+    if (props.cssVar) {
+      document.documentElement.style.setProperty(props.cssVar, `${val}${props.unit || ''}`);
+    }
+  }, [val, props.cssVar, props.unit]);
+
   return (
     <div class="sheet__row">
       <span>{props.label}</span>
@@ -15,7 +23,8 @@ function RangeRow(props: {
           type="range" min={props.min} max={props.max} step={props.step} value={val}
           onInput={(e) => {
             const v = Number((e.target as HTMLInputElement).value);
-            setVal(v); localStorage.setItem(props.storageKey, String(v));
+            setVal(v);
+            localStorage.setItem(props.storageKey, String(v));
           }}
         />
         <span style={{ minWidth: 64, textAlign: 'right', color: 'var(--muted)', fontSize: 13 }}>
@@ -39,24 +48,26 @@ export function Settings() {
     return () => mq.removeEventListener('change', onChange);
   }, [theme]);
 
+  // применяем сохранённые настройки чтения при монтировании
+  useEffect(() => {
+    const fs = localStorage.getItem('readFontSize') || '18';
+    const lh = localStorage.getItem('readLineHeight') || '1.5';
+    const px = localStorage.getItem('readPadX') || '22';
+    const pt = localStorage.getItem('readPadTop') || '20';
+    const ind = localStorage.getItem('readIndent') || '1.2';
+    document.documentElement.style.setProperty('--read-font-size', `${fs}px`);
+    document.documentElement.style.setProperty('--read-line-height', lh);
+    document.documentElement.style.setProperty('--read-pad-x', `${px}px`);
+    document.documentElement.style.setProperty('--read-pad-top', `${pt}px`);
+    document.documentElement.style.setProperty('--read-indent', `${ind}em`);
+  }, []);
+
   async function onCheck() {
     setUpd('checking');
     const res = await checkForUpdates();
     if (res === 'updated') setUpd('ready');
     else if (res === 'none') setUpd('none');
     else setUpd('error');
-  }
-
-  async function resetCache() {
-    try {
-      const regs = await navigator.serviceWorker?.getRegistrations?.();
-      regs?.forEach((r) => r.unregister());
-      if ('caches' in window) {
-        const keys = await caches.keys();
-        await Promise.all(keys.map((k) => caches.delete(k)));
-      }
-    } catch { /* ignore */ }
-    location.reload();
   }
 
   return (
@@ -77,7 +88,14 @@ export function Settings() {
           </select>
         </div>
 
-        <div class="sheet__title" style={{ marginTop: 24 }}>Автопрокрутка (режим прокрутки)</div>
+        <div class="sheet__title" style={{ marginTop: 24 }}>Шрифт и текст</div>
+        <RangeRow label="Размер шрифта" min={14} max={30} step={1} storageKey="readFontSize" unit="px" defaultValue={18} cssVar="--read-font-size" />
+        <RangeRow label="Межстрочный" min={1.2} max={2.2} step={0.05} storageKey="readLineHeight" unit="" defaultValue={1.5} cssVar="--read-line-height" />
+        <RangeRow label="Отступы по бокам" min={8} max={48} step={1} storageKey="readPadX" unit="px" defaultValue={22} cssVar="--read-pad-x" />
+        <RangeRow label="Отступ сверху" min={8} max={48} step={1} storageKey="readPadTop" unit="px" defaultValue={20} cssVar="--read-pad-top" />
+        <RangeRow label="Абзацный отступ" min={0} max={3} step={0.1} storageKey="readIndent" unit="em" defaultValue={1.2} cssVar="--read-indent" />
+
+        <div class="sheet__title" style={{ marginTop: 24 }}>Автопрокрутка</div>
         <RangeRow label="Скорость" min={10} max={300} step={5} storageKey="autoscrollSpeed" unit=" px/с" defaultValue={60} />
 
         <div class="sheet__title" style={{ marginTop: 24 }}>Быстрое чтение (RSVP)</div>
@@ -112,12 +130,6 @@ export function Settings() {
             Доступно обновление. Нажмите «Проверить обновления» и затем «Применить».
           </p>
         )}
-
-        <div class="sheet__title" style={{ marginTop: 24 }}>Служебное</div>
-        <div class="sheet__row">
-          <span>Сброс кэша и перезагрузка</span>
-          <button class="btn btn--ghost" onClick={resetCache}>Сбросить</button>
-        </div>
       </div>
     </div>
   );
